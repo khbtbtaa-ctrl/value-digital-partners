@@ -43,12 +43,12 @@ language sql
 stable
 security definer
 set search_path = public
-as $
+as $function$
   select exists (
     select 1 from public.partner_applications p
     where p.referral_code = code and p.status = 'approved'
   );
-$;
+$function$;
 grant execute on function public.is_approved_partner_code(text) to anon, authenticated;
 
 drop policy if exists "Public can record approved partner referrals" on public.referral_clicks;
@@ -60,3 +60,126 @@ drop policy if exists "Admin can view referral clicks" on public.referral_clicks
 create policy "Admin can view referral clicks"
 on public.referral_clicks for select to authenticated
 using ((auth.jwt() ->> 'email') = 'khbtbtaa@gmail.com');
+
+
+-- Partner wallet, successful subscriptions, and withdrawal requests.
+alter table public.partner_applications
+  add column if not exists access_token text;
+
+create unique index if not exists partner_applications_referral_code_unique
+  on public.partner_applications(referral_code)
+  where referral_code is not null;
+
+create table if not exists public.partner_sales (
+  id uuid primary key default gen_random_uuid(),
+  referral_code text not null,
+  order_note text,
+  commission integer not null default 15 check (commission = 15),
+  created_at timestamptz not null default now()
+);
+create index if not exists partner_sales_referral_code_idx
+  on public.partner_sales(referral_code);
+
+create table if not exists public.partner_withdrawals (
+  id uuid primary key default gen_random_uuid(),
+  referral_code text not null,
+  amount integer not null check (amount >= 50),
+  status text not null default 'pending'
+    check (status in ('pending','paid','rejected')),
+  payout_details text,
+  created_at timestamptz not null default now(),
+  processed_at timestamptz
+);
+
+alter table public.partner_sales enable row level security;
+alter table public.partner_withdrawals enable row level security;
+grant select, insert, update on public.partner_sales to authenticated;
+grant select, update on public.partner_withdrawals to authenticated;
+
+drop policy if exists "Admin manages partner sales" on public.partner_sales;
+create policy "Admin manages partner sales" on public.partner_sales
+for all to authenticated
+using ((auth.jwt() ->> 'email') = 'khbtbtaa@gmail.com')
+with check ((auth.jwt() ->> 'email') = 'khbtbtaa@gmail.com');
+
+drop policy if exists "Admin manages partner withdrawals" on public.partner_withdrawals;
+create policy "Admin manages partner withdrawals" on public.partner_withdrawals
+for all to authenticated
+using ((auth.jwt() ->> 'email') = 'khbtbtaa@gmail.com')
+with check ((auth.jwt() ->> 'email') = 'khbtbtaa@gmail.com');
+
+-- Partner-facing functions expose only the wallet belonging to the supplied private access token.
+create or replace function public.partner_wallet(token text)
+returns json
+language plpgsql
+security definer
+set search_path = public
+as $function$
+declare
+  v_code text;
+  v_earned integer;
+  v_reserved integer;
+  v_paid integer;
+begin
+  select p.referral_code into v_code
+  from public.partner_applications p
+  where p.access_token = token and p.status = 'approved'
+  limit 1;
+  if v_code is null then
+    raise exception 'رابط لوحة الشريك غير صالح';
+  end if;
+  select coalesce(sum(s.commission),0)::integer into v_earned
+  from public.partner_sales s where s.referral_code = v_code;
+  select coalesce(sum(w.amount),0)::integer into v_reserved
+  from public.partner_withdrawals w
+  where w.referral_code = v_code and w.status in ('pending','paid');
+  select coalesce(sum(w.amount),0)::integer into v_paid
+  from public.partner_withdrawals w
+  where w.referral_code = v_code and w.status = 'paid';
+  return json_build_object(
+    'referral_code',v_code,
+    'earned',v_earned,
+    'withdrawn',v_paid,
+    'available',greatest(v_earned-v_reserved,0),
+    'sales_count',(select count(*) from public.partner_sales s where s.referral_code=v_code),
+    'withdrawals',(select coalesce(json_agg(json_build_object('amount',w.amount,'status',w.status,'created_at',w.created_at) order by w.created_at desc),'[]'::json) from public.partner_withdrawals w where w.referral_code=v_code)
+  );
+end;
+$function$;
+
+create or replace function public.partner_request_withdrawal(token text, payout text)
+returns json
+language plpgsql
+security definer
+set search_path = public
+as $function$
+declare
+  v_code text;
+  v_available integer;
+  v_id uuid;
+begin
+  select p.referral_code into v_code
+  from public.partner_applications p
+  where p.access_token = token and p.status = 'approved'
+  limit 1;
+  if v_code is null then
+    raise exception 'رابط لوحة الشريك غير صالح';
+  end if;
+  perform pg_advisory_xact_lock(hashtext(v_code));
+  select
+    coalesce((select sum(s.commission) from public.partner_sales s where s.referral_code=v_code),0)
+    - coalesce((select sum(w.amount) from public.partner_withdrawals w where w.referral_code=v_code and w.status in ('pending','paid')),0)
+  into v_available;
+  if v_available < 50 then
+    raise exception 'الحد الأدنى لطلب السحب هو 50 جنيهًا';
+  end if;
+  insert into public.partner_withdrawals(referral_code,amount,payout_details)
+  values(v_code,v_available,nullif(trim(payout),'')) returning id into v_id;
+  return json_build_object('id',v_id,'amount',v_available);
+end;
+$function$;
+
+revoke all on function public.partner_wallet(text) from public;
+revoke all on function public.partner_request_withdrawal(text,text) from public;
+grant execute on function public.partner_wallet(text) to anon, authenticated;
+grant execute on function public.partner_request_withdrawal(text,text) to anon, authenticated;
