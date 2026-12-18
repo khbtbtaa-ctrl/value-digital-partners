@@ -82,7 +82,7 @@ $('confirmSaleBtn').onclick=async()=>{
  const p=await db.from('partner_applications').select('referral_code').eq('referral_code',code).eq('status','approved').maybeSingle();
  if(p.error||!p.data){say('saleMsg','كود الشريك غير موجود أو غير معتمد.');b.disabled=false;b.textContent='تأكيد الاشتراك الناجح +'+commission+' جنيه';return}
  const r=await db.from('partner_sales').insert({referral_code:code,order_reference:customer,commission,order_note:[planLabel,note].filter(Boolean).join(' — ')});
- if(r.error){say('saleMsg',r.error.code==='23505'?'تم تسجيل عمولة لهذا الطلب من قبل، ولم تتم إضافة 15 جنيهًا مرة أخرى.':'لم يتم تسجيل العمولة: '+r.error.message);b.disabled=false;return}
+ if(r.error){say('saleMsg',r.error.code==='23505'?'تم تسجيل عمولة لهذا الطلب من قبل، ولم تتم إضافة عمولة مرة أخرى.':'لم يتم تسجيل العمولة: '+r.error.message);b.disabled=false;b.textContent='تأكيد الاشتراك الناجح +'+commission+' جنيه';return}
  $('saleCode').value='';$('saleCustomer').value='';$('saleNote').value='';say('saleMsg','تم اعتماد '+planLabel+' وإضافة '+commission+' جنيه إلى رصيد '+code+'.');b.disabled=false;b.textContent='تأكيد الاشتراك الناجح +'+commission+' جنيه';await loadFinance();
 };
 $('salePackage').onchange=()=>{$('confirmSaleBtn').textContent='تأكيد الاشتراك الناجح +'+($('salePackage').value==='three_years'?20:15)+' جنيه'};
