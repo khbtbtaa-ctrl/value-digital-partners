@@ -37,16 +37,24 @@ alter table public.referral_clicks enable row level security;
 grant insert on public.referral_clicks to anon, authenticated;
 grant select on public.referral_clicks to authenticated;
 
+create or replace function public.is_approved_partner_code(code text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $
+  select exists (
+    select 1 from public.partner_applications p
+    where p.referral_code = code and p.status = 'approved'
+  );
+$;
+grant execute on function public.is_approved_partner_code(text) to anon, authenticated;
+
 drop policy if exists "Public can record approved partner referrals" on public.referral_clicks;
 create policy "Public can record approved partner referrals"
 on public.referral_clicks for insert to anon, authenticated
-with check (
-  exists (
-    select 1 from public.partner_applications p
-    where p.referral_code = referral_clicks.referral_code
-      and p.status = 'approved'
-  )
-);
+with check (public.is_approved_partner_code(referral_code));
 
 drop policy if exists "Admin can view referral clicks" on public.referral_clicks;
 create policy "Admin can view referral clicks"
