@@ -74,11 +74,15 @@ create table if not exists public.partner_sales (
   id uuid primary key default gen_random_uuid(),
   referral_code text not null,
   order_note text,
-  commission integer not null default 15 check (commission = 15),
+  commission integer not null default 15 check (commission in (15,25)),
   created_at timestamptz not null default now()
 );
 create index if not exists partner_sales_referral_code_idx
   on public.partner_sales(referral_code);
+
+-- Allow the current partner commission rates: 15 EGP (1 year) and 25 EGP (3 years).
+alter table public.partner_sales drop constraint if exists partner_sales_commission_check;
+alter table public.partner_sales add constraint partner_sales_commission_check check (commission in (15,25));
 
 create table if not exists public.partner_withdrawals (
   id uuid primary key default gen_random_uuid(),
