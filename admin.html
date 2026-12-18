@@ -81,8 +81,8 @@ $('confirmSaleBtn').onclick=async()=>{
  b.disabled=true;say('saleMsg','جارٍ التحقق وتسجيل العمولة...');
  const p=await db.from('partner_applications').select('referral_code').eq('referral_code',code).eq('status','approved').maybeSingle();
  if(p.error||!p.data){say('saleMsg','كود الشريك غير موجود أو غير معتمد.');b.disabled=false;return}
- const r=await db.from('partner_sales').insert({referral_code:code,commission:15,order_note:'العميل: '+customer+(note?' | '+note:'')});
- if(r.error){say('saleMsg','لم يتم تسجيل العمولة: '+r.error.message);b.disabled=false;return}
+ const r=await db.from('partner_sales').insert({referral_code:code,order_reference:customer,commission:15,order_note:note||null});
+ if(r.error){say('saleMsg',r.error.code==='23505'?'تم تسجيل عمولة لهذا الطلب من قبل، ولم تتم إضافة 15 جنيهًا مرة أخرى.':'لم يتم تسجيل العمولة: '+r.error.message);b.disabled=false;return}
  $('saleCode').value='';$('saleCustomer').value='';$('saleNote').value='';say('saleMsg','تم اعتماد الاشتراك وإضافة 15 جنيهًا إلى رصيد '+code+'.');b.disabled=false;await loadFinance();
 };
 $('refreshFinanceBtn').onclick=loadFinance;
