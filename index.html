@@ -39,7 +39,7 @@ const SUPABASE_KEY='sb_publishable_2rWk0YbW7TSoUjg3vi9WXQ_DR-ZtxNC';
 const REF_KEY='vd_partner_ref';
 const params=new URLSearchParams(location.search);
 const incomingRef=(params.get('ref')||'').trim().toUpperCase();
-if(/^VD\\d{5}$/.test(incomingRef)){
+if(/^VD\d{5}$/.test(incomingRef)){
  const expires=Date.now()+30*24*60*60*1000;
  localStorage.setItem(REF_KEY,JSON.stringify({code:incomingRef,expires}));
 }
