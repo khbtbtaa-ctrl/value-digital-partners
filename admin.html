@@ -86,6 +86,7 @@ $('confirmSaleBtn').onclick=async()=>{
  $('saleCode').value='';$('saleCustomer').value='';$('saleNote').value='';say('saleMsg','تم اعتماد الاشتراك وإضافة 15 جنيهًا إلى رصيد '+code+'.');b.disabled=false;await loadFinance();
 };
 $('refreshFinanceBtn').onclick=loadFinance;
-\n$('refreshBtn').onclick=loadRows;$('logoutBtn').onclick=async()=>{await db.auth.signOut();location.reload()};
+
+$('refreshBtn').onclick=loadRows;$('logoutBtn').onclick=async()=>{await db.auth.signOut();location.reload()};
 showSession();
 </script></body></html>
