@@ -13,7 +13,7 @@
 <form id="loginForm"><div class="field"><label>البريد الإلكتروني</label><input id="email" type="email" value="khbtbtaa@gmail.com" required autocomplete="username"></div><div class="field"><label>كلمة المرور</label><input id="password" type="password" required autocomplete="current-password"></div><button class="btn" id="loginBtn">دخول</button><div class="msg" id="loginMsg"></div></form></section>
 <section id="dashboard" class="panel hidden"><div class="bar"><div><h1 class="title">طلبات الشركاء</h1><small id="who"></small></div><div class="actions"><button class="btn" id="refreshBtn">تحديث الطلبات</button><button class="btn red" id="logoutBtn">تسجيل خروج</button></div></div>
 <div class="stats"><div class="stat">كل الطلبات<b id="total">0</b></div><div class="stat">قيد المراجعة<b id="pending">0</b></div><div class="stat">مقبول<b id="approved">0</b></div><div class="stat">مرفوض<b id="rejected">0</b></div></div>
-<div class="table-wrap"><table><thead><tr><th>الاسم وواتساب</th><th>بيانات التسويق</th><th>سبب الانضمام</th><th>الحالة</th><th>رابط الشريك</th><th>الإجراء</th></tr></thead><tbody id="rows"></tbody></table></div><div id="empty" class="empty hidden">لا توجد طلبات حتى الآن.</div><div class="msg" id="dashMsg"></div></section>
+<p class="muted" style="font-size:13px">رابط الشريك قابل للمشاركة بعد الموافقة. الزيارات المسجلة تظهر بجوار الرابط، والاشتراكات الناجحة تُراجع وتُعتمد يدويًا.</p><div class="table-wrap"><table><thead><tr><th>الاسم وواتساب</th><th>بيانات التسويق</th><th>سبب الانضمام</th><th>الحالة</th><th>رابط الشريك والزيارات</th><th>الإجراء</th></tr></thead><tbody id="rows"></tbody></table></div><div id="empty" class="empty hidden">لا توجد طلبات حتى الآن.</div><div class="msg" id="dashMsg"></div></section>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script>
 const SUPABASE_URL='https://ehazvuwmzpayujpitgxf.supabase.co';
@@ -38,9 +38,12 @@ async function loadRows(){
  say('dashMsg','جارٍ تحميل الطلبات...');
  const {data,error}=await db.from('partner_applications').select('*').order('created_at',{ascending:false});
  if(error){say('dashMsg','تعذر تحميل الطلبات: '+error.message+' — تأكد من تنفيذ ملف admin-setup.sql في Supabase.');return}
+ const {data:clickRows}=await db.from('referral_clicks').select('referral_code');
+ const clickCounts={};(clickRows||[]).forEach(c=>clickCounts[c.referral_code]=(clickCounts[c.referral_code]||0)+1);
  $('total').textContent=data.length;$('pending').textContent=data.filter(x=>x.status==='pending').length;$('approved').textContent=data.filter(x=>x.status==='approved').length;$('rejected').textContent=data.filter(x=>x.status==='rejected').length;
  $('empty').classList.toggle('hidden',data.length!==0);
- $('rows').innerHTML=data.map(x=>{const st=x.status==='approved'?'مقبول':x.status==='rejected'?'مرفوض':'قيد المراجعة';const ref=x.referral_code?'<span class="code">'+safe(x.referral_code)+'</span>':'—';
+ $('rows').innerHTML=data.map(x=>{const st=x.status==='approved'?'مقبول':x.status==='rejected'?'مرفوض':'قيد المراجعة';const partnerUrl=x.referral_code?location.origin+'/?ref='+encodeURIComponent(x.referral_code):'';
+ const ref=x.referral_code?'<span class="code">'+safe(x.referral_code)+'</span><br><a class="code" target="_blank" rel="noopener" href="'+safe(partnerUrl)+'">'+safe(partnerUrl)+'</a><br><small>زيارات مسجلة: '+(clickCounts[x.referral_code]||0)+'</small>':'—';
  return '<tr><td><b>'+safe(x.full_name)+'</b><br><span class="muted">'+safe(x.whatsapp)+'</span><br><small>'+new Date(x.created_at).toLocaleString('ar-EG')+'</small></td><td>الخبرة: '+safe(x.experience)+'<br>المنصة: '+safe(x.platform)+'<br>الجمهور: '+safe(x.audience)+'<br>المتوقع: '+safe(x.expected_customers)+'<br>'+(x.social_url?'<a target="_blank" rel="noopener" href="'+safe(x.social_url)+'">الحساب الاجتماعي</a>':'')+'</td><td>'+safe(x.reason)+'</td><td><span class="status">'+st+'</span></td><td>'+ref+'</td><td><div class="actions">'+(x.status!=='approved'?'<button class="btn green" onclick="setStatus('+x.id+',\'approved\')">موافقة</button>':'')+(x.status!=='rejected'?'<button class="btn red" onclick="setStatus('+x.id+',\'rejected\')">رفض</button>':'')+'</div></td></tr>'
  }).join('');
  say('dashMsg','تم تحميل '+data.length+' طلب.');
