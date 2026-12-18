@@ -183,3 +183,9 @@ revoke all on function public.partner_wallet(text) from public;
 revoke all on function public.partner_request_withdrawal(text,text) from public;
 grant execute on function public.partner_wallet(text) to anon, authenticated;
 grant execute on function public.partner_request_withdrawal(text,text) to anon, authenticated;
+
+
+-- Create private wallet links for partners who were approved before this feature.
+update public.partner_applications
+set access_token = md5(random()::text || clock_timestamp()::text || id::text)
+where status = 'approved' and access_token is null;
