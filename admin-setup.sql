@@ -189,3 +189,15 @@ grant execute on function public.partner_request_withdrawal(text,text) to anon, 
 update public.partner_applications
 set access_token = md5(random()::text || clock_timestamp()::text || id::text)
 where status = 'approved' and access_token is null;
+
+
+-- Prevent the same customer/order reference from earning commission twice for one partner.
+alter table public.partner_sales
+  add column if not exists order_reference text;
+update public.partner_sales
+set order_reference = 'legacy-' || id::text
+where order_reference is null;
+alter table public.partner_sales
+  alter column order_reference set not null;
+create unique index if not exists partner_sales_partner_order_unique
+  on public.partner_sales(referral_code, order_reference);
