@@ -35,6 +35,23 @@
 document.getElementById('year').textContent=new Date().getFullYear();
 const SUPABASE_URL='https://ehazvuwmzpayujpitgxf.supabase.co';
 const SUPABASE_KEY='sb_publishable_2rWk0YbW7TSoUjg3vi9WXQ_DR-ZtxNC';
+// Referral attribution: last partner click is stored for 30 days.
+const REF_KEY='vd_partner_ref';
+const params=new URLSearchParams(location.search);
+const incomingRef=(params.get('ref')||'').trim().toUpperCase();
+if(/^VD\\d{5}$/.test(incomingRef)){
+ const expires=Date.now()+30*24*60*60*1000;
+ localStorage.setItem(REF_KEY,JSON.stringify({code:incomingRef,expires}));
+}
+let referral=null;
+try{referral=JSON.parse(localStorage.getItem(REF_KEY)||'null');if(!referral||referral.expires<Date.now()){localStorage.removeItem(REF_KEY);referral=null;}}catch{localStorage.removeItem(REF_KEY);}
+if(referral){
+ let visitorId=localStorage.getItem('vd_visitor_id');
+ if(!visitorId){visitorId=(crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random());localStorage.setItem('vd_visitor_id',visitorId);}
+ fetch(SUPABASE_URL+'/rest/v1/referral_clicks',{method:'POST',headers:{'Content-Type':'application/json','apikey':SUPABASE_KEY,'Authorization':'Bearer '+SUPABASE_KEY,'Prefer':'resolution=ignore-duplicates,return=minimal'},body:JSON.stringify({referral_code:referral.code,visitor_id:visitorId})}).catch(()=>{});
+ const wa=document.querySelector('.whatsapp-float');
+ if(wa){const a=wa.querySelector('a');if(a){const msg='مرحبًا، جاي من رابط الشريك '+referral.code+' وعايز أعرف تفاصيل اشتراك Canva Pro.';a.href='https://wa.me/201105456815?text='+encodeURIComponent(msg);}}
+}
 document.getElementById('application').addEventListener('submit',async function(e){
  e.preventDefault();
  const form=e.currentTarget, btn=form.querySelector('button[type="submit"]'), n=document.getElementById('notice');
