@@ -13,7 +13,13 @@
 <form id="loginForm"><div class="field"><label>البريد الإلكتروني</label><input id="email" type="email" value="khbtbtaa@gmail.com" required autocomplete="username"></div><div class="field"><label>كلمة المرور</label><input id="password" type="password" required autocomplete="current-password"></div><button class="btn" id="loginBtn">دخول</button><div class="msg" id="loginMsg"></div></form></section>
 <section id="dashboard" class="panel hidden"><div class="bar"><div><h1 class="title">طلبات الشركاء</h1><small id="who"></small></div><div class="actions"><button class="btn" id="refreshBtn">تحديث الطلبات</button><button class="btn red" id="logoutBtn">تسجيل خروج</button></div></div>
 <div class="stats"><div class="stat">كل الطلبات<b id="total">0</b></div><div class="stat">قيد المراجعة<b id="pending">0</b></div><div class="stat">مقبول<b id="approved">0</b></div><div class="stat">مرفوض<b id="rejected">0</b></div></div>
-<p class="muted" style="font-size:13px">رابط الشريك قابل للمشاركة بعد الموافقة. الزيارات المسجلة تظهر بجوار الرابط، والاشتراكات الناجحة تُراجع وتُعتمد يدويًا.</p><div class="table-wrap"><table><thead><tr><th>الاسم وواتساب</th><th>بيانات التسويق</th><th>سبب الانضمام</th><th>الحالة</th><th>رابط الشريك والزيارات</th><th>الإجراء</th></tr></thead><tbody id="rows"></tbody></table></div><div id="empty" class="empty hidden">لا توجد طلبات حتى الآن.</div><div class="msg" id="dashMsg"></div></section>
+<p class="muted" style="font-size:13px">رابط الشريك قابل للمشاركة بعد الموافقة. الزيارات المسجلة تظهر بجوار الرابط، والاشتراكات الناجحة تُراجع وتُعتمد يدويًا.</p><div class="table-wrap"><table><thead><tr><th>الاسم وواتساب</th><th>بيانات التسويق</th><th>سبب الانضمام</th><th>الحالة</th><th>رابط الشريك والزيارات</th><th>الإجراء</th></tr></thead><tbody id="rows"></tbody></table></div>
+<section class="panel"><h2 class="title">تسجيل اشتراك ناجح</h2><small>بعد التأكد من الدفع والتفعيل، أدخل كود الشريك وبيانات العميل لإضافة 15 جنيهًا إلى رصيده.</small>
+<div style="display:grid;grid-template-columns:1fr 1fr 2fr;gap:10px;margin:16px 0"><div class="field"><label>كود الشريك</label><input id="saleCode" placeholder="VD00001"></div><div class="field"><label>رقم العميل / مرجع الطلب</label><input id="saleCustomer" placeholder="رقم أو مرجع الطلب"></div><div class="field"><label>ملاحظة (اختياري)</label><input id="saleNote" placeholder="مثال: باقة سنة - تم التفعيل"></div></div>
+<button class="btn green" id="confirmSaleBtn">تأكيد الاشتراك الناجح +15 جنيه</button><div class="msg" id="saleMsg"></div>
+<hr style="border:0;border-top:1px solid var(--line);margin:25px 0"><div class="bar"><h2 class="title">طلبات السحب</h2><button class="btn" id="refreshFinanceBtn">تحديث</button></div>
+<div class="table-wrap"><table style="min-width:650px"><thead><tr><th>كود الشريك</th><th>المبلغ</th><th>بيانات الدفع</th><th>التاريخ</th><th>الحالة / الإجراء</th></tr></thead><tbody id="withdrawRows"></tbody></table></div><div id="withdrawEmpty" class="empty hidden">لا توجد طلبات سحب.</div><div class="msg" id="financeMsg"></div></section>
+<div id="empty" class="empty hidden">لا توجد طلبات حتى الآن.</div><div class="msg" id="dashMsg"></div></section>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script>
 const SUPABASE_URL='https://ehazvuwmzpayujpitgxf.supabase.co';
@@ -46,16 +52,39 @@ async function loadRows(){
  const ref=x.referral_code?'<span class="code">'+safe(x.referral_code)+'</span><br><a class="code" target="_blank" rel="noopener" href="'+safe(partnerUrl)+'">'+safe(partnerUrl)+'</a><br><small>زيارات مسجلة: '+(clickCounts[x.referral_code]||0)+'</small>':'—';
  return '<tr><td><b>'+safe(x.full_name)+'</b><br><span class="muted">'+safe(x.whatsapp)+'</span><br><small>'+new Date(x.created_at).toLocaleString('ar-EG')+'</small></td><td>الخبرة: '+safe(x.experience)+'<br>المنصة: '+safe(x.platform)+'<br>الجمهور: '+safe(x.audience)+'<br>المتوقع: '+safe(x.expected_customers)+'<br>'+(x.social_url?'<a target="_blank" rel="noopener" href="'+safe(x.social_url)+'">الحساب الاجتماعي</a>':'')+'</td><td>'+safe(x.reason)+'</td><td><span class="status">'+st+'</span></td><td>'+ref+'</td><td><div class="actions">'+(x.status!=='approved'?'<button class="btn green" onclick="setStatus('+x.id+',\'approved\')">موافقة</button>':'')+(x.status!=='rejected'?'<button class="btn red" onclick="setStatus('+x.id+',\'rejected\')">رفض</button>':'')+'</div></td></tr>'
  }).join('');
- say('dashMsg','تم تحميل '+data.length+' طلب.');
+ say('dashMsg','تم تحميل '+data.length+' طلب.'); await loadFinance();
 }
 window.setStatus=async(id,status)=>{
  say('dashMsg','جارٍ تحديث حالة الطلب...');
  const patch={status};
- if(status==='approved')patch.referral_code='VD'+String(id).padStart(5,'0');
+ if(status==='approved'){patch.referral_code='VD'+String(id).padStart(5,'0');const {data:existing}=await db.from('partner_applications').select('access_token').eq('id',id).maybeSingle();patch.access_token=existing?.access_token||Array.from(crypto.getRandomValues(new Uint8Array(24))).map(b=>b.toString(16).padStart(2,'0')).join('');}
  const {error}=await db.from('partner_applications').update(patch).eq('id',id);
  if(error){say('dashMsg','فشل تحديث الطلب: '+error.message);return}
  await loadRows();
 };
-$('refreshBtn').onclick=loadRows;$('logoutBtn').onclick=async()=>{await db.auth.signOut();location.reload()};
+
+async function loadFinance(){
+ const [s,w]=await Promise.all([db.from('partner_sales').select('referral_code,commission,created_at').order('created_at',{ascending:false}).limit(100),db.from('partner_withdrawals').select('*').order('created_at',{ascending:false}).limit(100)]);
+ if(s.error||w.error){say('financeMsg','تعذر تحميل العمولات أو السحب. تأكد من تشغيل ملف SQL المحدّث.');return}
+ const sales=s.data||[], withdrawals=w.data||[];
+ $('financeMsg').textContent='اشتراكات مؤكدة: '+sales.length+' — إجمالي العمولات: '+sales.reduce((n,x)=>n+Number(x.commission||15),0)+' جنيه.';
+ $('withdrawEmpty').classList.toggle('hidden',withdrawals.length!==0);
+ const labels={pending:'قيد المراجعة',paid:'تم الدفع',rejected:'مرفوض'};
+ $('withdrawRows').innerHTML=withdrawals.map(x=>'<tr><td><span class="code">'+safe(x.referral_code)+'</span></td><td>'+x.amount+' جنيه</td><td>'+safe(x.payout_details||'—')+'</td><td>'+new Date(x.created_at).toLocaleString('ar-EG')+'</td><td><span class="status">'+labels[x.status]+'</span>'+(x.status==='pending'?'<div class="actions"><button class="btn green" onclick="processWithdrawal(\''+x.id+'\',\'paid\')">تأكيد الدفع</button><button class="btn red" onclick="processWithdrawal(\''+x.id+'\',\'rejected\')">رفض</button></div>':'')+'</td></tr>').join('');
+}
+window.processWithdrawal=async(id,status)=>{const {error}=await db.from('partner_withdrawals').update({status,processed_at:new Date().toISOString()}).eq('id',id).eq('status','pending');if(error){say('financeMsg','تعذر تحديث طلب السحب: '+error.message);return}await loadFinance()};
+$('confirmSaleBtn').onclick=async()=>{
+ const b=$('confirmSaleBtn'),code=$('saleCode').value.trim().toUpperCase(),customer=$('saleCustomer').value.trim(),note=$('saleNote').value.trim();
+ if(!/^VD\d{5}$/.test(code)){say('saleMsg','اكتب كود شريك صحيح مثل VD00001.');return}
+ if(!customer){say('saleMsg','اكتب رقم العميل أو مرجع الطلب.');return}
+ b.disabled=true;say('saleMsg','جارٍ التحقق وتسجيل العمولة...');
+ const p=await db.from('partner_applications').select('referral_code').eq('referral_code',code).eq('status','approved').maybeSingle();
+ if(p.error||!p.data){say('saleMsg','كود الشريك غير موجود أو غير معتمد.');b.disabled=false;return}
+ const r=await db.from('partner_sales').insert({referral_code:code,commission:15,order_note:'العميل: '+customer+(note?' | '+note:'')});
+ if(r.error){say('saleMsg','لم يتم تسجيل العمولة: '+r.error.message);b.disabled=false;return}
+ $('saleCode').value='';$('saleCustomer').value='';$('saleNote').value='';say('saleMsg','تم اعتماد الاشتراك وإضافة 15 جنيهًا إلى رصيد '+code+'.');b.disabled=false;await loadFinance();
+};
+$('refreshFinanceBtn').onclick=loadFinance;
+\n$('refreshBtn').onclick=loadRows;$('logoutBtn').onclick=async()=>{await db.auth.signOut();location.reload()};
 showSession();
 </script></body></html>
